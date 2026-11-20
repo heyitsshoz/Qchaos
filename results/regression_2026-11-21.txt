@@ -1,0 +1,25 @@
+Regression check of 21 Nov 2026: the final code against the round-3 cluster run (job main).
+Machine: workstation, Python 3.12.3, NumPy 2.4.2, SciPy 1.17.1 (the cluster: Python 3.13.12, NumPy 2.5.4, SciPy 1.18.1).
+Runs: every paper-figure run of paper_reproduction/reproduce_paper.py except the two authors'-indicator Fig. 5 runs
+(kr_poincare_m30_K*_paperconv, about 2 minutes each on the cluster), with --workers 4.
+Command: python results/compare_paper_runs.py <new paper_results folder>
+
+bh_poincare_L10.json                         4768 values, largest relative difference 8.9e-13 (chaos_measure)
+bh_poincare_L10_paperconv.json               3680 values, largest relative difference 9.3e-13 (chaos_measure)
+bh_traj_chaotic.json                          966 values, largest relative difference 1.1e-13 (physical_dist_L6)
+bh_traj_chaotic_paperconv.json                966 values, largest relative difference 2.4e-13 (classical_dist)
+bh_traj_regular.json                          966 values, largest relative difference 3.5e-12 (classical_dist)
+bh_traj_regular_paperconv.json                966 values, largest relative difference 2.3e-13 (physical_dist_L6)
+kr_poincare_m30_K0.9.json                    4500 values, largest relative difference 2.1e-14 (chaos_measure)
+kr_poincare_m30_K1.5.json                    4500 values, largest relative difference 2.9e-13 (chaos_measure)
+kr_traj_m30_K0.3.json                         126 values, largest relative difference 3.5e-15 (expectation_dist)
+kr_traj_m30_K0.3_paperconv.json               126 values, largest relative difference 1.8e-15 (operator_expectation_dist)
+kr_traj_m30_K0.9.json                         126 values, largest relative difference 1.4e-15 (expectation_dist)
+kr_traj_m30_K0.9_paperconv.json               126 values, largest relative difference 2.5e-15 (expectation_dist)
+kr_traj_m30_K1.5.json                         126 values, largest relative difference 1.6e-15 (expectation_dist)
+kr_traj_m30_K1.5_T50.json                     306 values, largest relative difference 1.1e-14 (expectation_dist)
+kr_traj_m30_K1.5_T50_paperconv.json           306 values, largest relative difference 2.4e-14 (expectation_dist)
+kr_traj_m30_K1.5_paperconv.json               126 values, largest relative difference 1.1e-14 (expectation_dist)
+xxz_spin_chain_N15_k5.json                    696 values, largest relative difference 1.9e-12 (chaos_measure_w1); inner_product differs by 1.6e-16 (absolute)
+xxz_spin_chain_N15_k5_paperconv.json          696 values, largest relative difference 8.8e-13 (chaos_measure_w1); inner_product differs by 1.6e-16 (absolute)
+18 files compared; largest relative difference 3.5e-12

@@ -1,0 +1,10 @@
+# The versions that produced every archived result (cluster, Python 3.13.12).
+# The test suite also passes with Python 3.12.3, NumPy 2.4.2, SciPy 1.17.1 and Matplotlib 3.10.8 (workstation).
+numpy==2.5.4
+scipy==1.18.1
+numba==0.68.1
+POT==0.9.7.post1
+threadpoolctl==3.7.0
+matplotlib==3.11.2
+pytest==9.2.0
+# Optional, only for --backend cupy on an NVIDIA GPU (not used for any result): cupy-cuda12x (14.2.0 was tested)

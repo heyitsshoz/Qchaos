@@ -1,0 +1,4 @@
+21 Nov 2026, workstation (Python 3.12.3, NumPy 2.4.2, SciPy 1.17.1). Command: python results/kick0_check.py 32 64 128
+m = 32: max |P2 - P1 shifted by one cell| = 7.8e-15; W1 / shift = 0.99478 (deficit 0.522 %); mass beyond 3 cells 2.39 %
+m = 64: max |P2 - P1 shifted by one cell| = 4.4e-15; W1 / shift = 0.99835 (deficit 0.165 %); mass beyond 3 cells 1.57 %
+m = 128: max |P2 - P1 shifted by one cell| = 3.7e-14; W1 / shift = 0.99748 (deficit 0.252 %); mass beyond 3 cells 4.59 %

@@ -1,0 +1,5 @@
+21 Nov 2026, workstation (Python 3.12.3, NumPy 2.4.2, SciPy 1.17.1). Command: python results/kr_bound_gain.py 16 24 32 48
+m = 16: Cauchy-Schwarz (b) 2.21e-11; population-weighted (a) median 4.40e-12, largest 6.49e-12; (b)/(a) median x5, smallest x3; orthonormality defect 2.7e-14
+m = 24: Cauchy-Schwarz (b) 3.68e-10; population-weighted (a) median 3.48e-11, largest 1.11e-10; (b)/(a) median x11, smallest x3; orthonormality defect 4.8e-14
+m = 32: Cauchy-Schwarz (b) 2.13e-09; population-weighted (a) median 1.16e-10, largest 3.42e-10; (b)/(a) median x18, smallest x6; orthonormality defect 7.3e-14
+m = 48: Cauchy-Schwarz (b) 1.00e-08; population-weighted (a) median 2.66e-10, largest 1.59e-09; (b)/(a) median x38, smallest x6; orthonormality defect 1.3e-13
