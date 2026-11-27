@@ -5,7 +5,8 @@ models, computations and command line.
 Computes the physical distance (the Wasserstein-1 distance between distributions over Planck cells or S^z
 configurations), its time dependence and infinite-time chaos measures for a kicked rotor, a three-site Bose-Hubbard
 ring and an XXZ chain. Distances use the exact network-simplex W1 solver by default; the matrix-free FFT Sinkhorn
-solver is an optional approximation, reported with certified lower and upper bounds on the exact W1.
+solver is an optional approximation, reported with certified lower and upper bounds on the exact W1, rounding
+included.
 
 Supported Modes (--mode):
   1. kr-trajectory : Quantum kicked rotor physical distance for one packet pair.
@@ -445,60 +446,10 @@ def _pairwise_cost(coords_a: np.ndarray, coords_b: np.ndarray, geometry: GridGeo
     return np.sqrt(sq_dist)
 
 
-def _certified_w1_bounds(
-    a: np.ndarray,
-    b: np.ndarray,
-    u: np.ndarray,
-    v: np.ndarray,
-    eps: float,
-    geometry: GridGeometry,
-    chunk_entries: int = 8_000_000,
-) -> Tuple[float, float]:
-    """Rigorous bounds lower <= W_1(a, b) <= upper from a Sinkhorn solution (a, b normalized, flattened).
-
-    lower: the c-transform of f = eps*log(u) makes (f, f^c) dual-feasible, so <a,f> + <b,f^c> <= W_1.
-    upper: the plan u_i exp(-C_ij/eps) v_j rounded to exact marginals (Altschuler, Weed & Rigollet 2017)
-           is a feasible coupling, so its cost is >= W_1.
-    Works in row chunks on the supports, so memory stays O(chunk_entries).
-    """
-    ia, ib = np.flatnonzero(a > 0), np.flatnonzero(b > 0)
-    ca = np.column_stack(np.unravel_index(ia, geometry.shape))
-    cb = np.column_stack(np.unravel_index(ib, geometry.shape))
-    A, B = a[ia], b[ib]
-    lu, lv = np.log(u[ia]), np.log(v[ib])
-    f = eps * lu
-    step = max(1, chunk_entries // max(len(ib), 1))
-    rows = [slice(i, min(i + step, len(ia))) for i in range(0, len(ia), step)]
-
-    def plan_block(s: slice, cost: np.ndarray) -> np.ndarray:
-        return np.exp(np.minimum(lu[s, None] + lv[None, :] - cost / eps, 700.0))
-
-    g = np.full(len(ib), np.inf)
-    for s in rows:
-        g = np.minimum(g, np.min(_pairwise_cost(ca[s], cb, geometry) - f[s, None], axis=0))
-    lower = float(A @ f + B @ g)
-
-    r = np.zeros(len(ia))
-    for s in rows:
-        r[s] = plan_block(s, _pairwise_cost(ca[s], cb, geometry)).sum(axis=1)
-    x = np.minimum(A / np.where(r > 0, r, np.inf), 1.0)
-    col = np.zeros(len(ib))
-    for s in rows:
-        col += (x[s, None] * plan_block(s, _pairwise_cost(ca[s], cb, geometry))).sum(axis=0)
-    y = np.minimum(B / np.where(col > 0, col, np.inf), 1.0)
-    err_c = B - y * col
-    r2 = np.zeros(len(ia))
-    c_err = np.zeros(len(ia))
-    cost_total = 0.0
-    for s in rows:
-        cs = _pairwise_cost(ca[s], cb, geometry)
-        plan = x[s, None] * plan_block(s, cs) * y[None, :]
-        r2[s] = plan.sum(axis=1)
-        cost_total += float((cs * plan).sum())
-        c_err[s] = cs @ err_c
-    err_r = A - r2
-    upper = cost_total + (float(err_r @ c_err) / err_r.sum() if err_r.sum() > 1e-300 else 0.0)
-    return lower, upper
+def _grid_axes(geometry: GridGeometry) -> Tuple[Tuple[int, ...], Tuple[float, ...], Tuple[bool, ...]]:
+    """shape, spacings and per-axis periodicity of a grid, as qpd.transport takes them."""
+    periodic = tuple(axis in set(geometry.periodic_axes) for axis in range(len(geometry.shape)))
+    return tuple(geometry.shape), tuple(geometry.spacings), periodic
 
 
 def compute_physical_distance_w1(
@@ -515,11 +466,16 @@ def compute_physical_distance_w1(
         W_1(p1, p2) = M_diff * W_1((p1 - min(p1,p2))/M_diff, (p2 - min(p1,p2))/M_diff),
     followed by epsilon-annealed matrix-free FFT Sinkhorn.
 
-    The entropic plan over-estimates W_1 when the distances being resolved are comparable to
-    epsilon, so by default the answer is certified: the exact W_1 is guaranteed to lie in
-    [physical_dist_lower, physical_dist_upper] and physical_dist is their midpoint.
-    target_eps defaults to 0.1 x the smallest grid spacing.
+    The entropic plan over-estimates W_1 when the distances being resolved are comparable to epsilon, so by
+    default the answer is certified by qpd.transport.plan_bounds from the Sinkhorn potentials eps*log(u) and the
+    plan u_i exp(-C_ij/eps) v_j, recomputed from the exact distances (no FFT): the exact W_1 of the given float64
+    distributions lies in [physical_dist_lower, physical_dist_upper], rounding included, and physical_dist is the
+    midpoint (0 if the distributions differ by at most 1e-15 in total, with the interval from the moving mass).
+    With certify=False, physical_dist is the cost of the Sinkhorn plan, without any guarantee.
+    The certificate costs O(sources x sinks) per distance. target_eps defaults to 0.1 x the smallest grid spacing.
     """
+    from qpd.transport import plan_bounds
+
     backend = kernel.backend
     xp = backend.xp
     if target_eps is None:
@@ -538,13 +494,15 @@ def compute_physical_distance_w1(
         b_rem = b - common
         m_diff = backend.scalar(xp.sum(a_rem))
         if m_diff <= 1e-15:
+            # nothing to transport beyond rounding: the bound from the moving mass alone
+            cert = plan_bounds(backend.to_numpy(p1), backend.to_numpy(p2), *_grid_axes(kernel.geometry))
             backend.synchronize()
             return {
                 "physical_dist": 0.0,
-                "physical_dist_lower": 0.0,
-                "physical_dist_upper": 0.0,
-                "certified_gap": 0.0,
-                "moving_mass": 0.0,
+                "physical_dist_lower": cert["lower"],
+                "physical_dist_upper": cert["upper"],
+                "certified_gap": cert["upper"] - cert["lower"],
+                "moving_mass": m_diff,
                 "effective_eps": target_eps,
                 "converged": True,
                 "iterations": 0,
@@ -569,17 +527,25 @@ def compute_physical_distance_w1(
         "marginal_error": res["marginal_error"],
     }
     if certify:
-        lower, upper = _certified_w1_bounds(
-            backend.to_numpy(a_norm).ravel(), backend.to_numpy(b_norm).ravel(),
-            backend.to_numpy(res["u"]).ravel(), backend.to_numpy(res["v"]).ravel(),
-            res["effective_eps"], kernel.geometry,
-        )
-        out["physical_dist"] = m_diff * 0.5 * (lower + upper)
-        out["physical_dist_lower"] = m_diff * lower
-        out["physical_dist_upper"] = m_diff * upper
-        out["certified_gap"] = (upper - lower) / max(upper, 1e-300)
-        if out["certified_gap"] > 0.05:
-            print(f"  [!] Sinkhorn certificate is loose ({100 * out['certified_gap']:.1f}% gap); "
+        eps = res["effective_eps"]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            lu = np.log(backend.to_numpy(res["u"]).ravel())
+            lv = np.log(backend.to_numpy(res["v"]).ravel())
+        lu[~np.isfinite(lu)] = -np.inf          # cells without a usable scaling carry no plan and no potential
+        lv[~np.isfinite(lv)] = -np.inf
+
+        def sinkhorn_plan(src: np.ndarray, snk: np.ndarray, cost: np.ndarray) -> np.ndarray:
+            return np.exp(np.minimum(lu[src, None] + lv[None, snk] - cost / eps, 700.0))
+
+        cert = plan_bounds(backend.to_numpy(p1), backend.to_numpy(p2), *_grid_axes(kernel.geometry),
+                           potentials=eps * lu, plan_block=sinkhorn_plan)
+        lower, upper = cert["lower"], cert["upper"]
+        out["physical_dist"] = 0.5 * (lower + upper)
+        out["physical_dist_lower"] = lower
+        out["physical_dist_upper"] = upper
+        out["certified_gap"] = upper - lower
+        if upper - lower > 0.05 * upper:
+            print(f"  [!] Sinkhorn certificate is loose ({100 * (upper - lower) / upper:.1f}% of the upper bound); "
                   f"use --solver exact or a smaller --epsilon.")
     out["seconds"] = time.perf_counter() - t0
     return out
@@ -623,15 +589,22 @@ def compute_physical_distance_w1_dense(
     support_tol: float = 1e-14,
     max_iter: int = 2_000_000,
 ) -> dict[str, Any]:
-    """Reference solver (--solver exact-dense): exact W_1 by POT's dense network simplex after KR common-mass
-    removal. Stores an (active sources) x (active sinks) cost matrix; tails below support_tol are dropped with a
-    strict upper bound on the effect (truncation_bound).
+    """Reference solver (--solver exact-dense): W_1 by POT's dense network simplex after KR common-mass removal.
+    Stores an (active sources) x (active sinks) cost matrix; cells whose mass difference is at most support_tol
+    are dropped. physical_dist is m_diff times the optimal cost of the truncated, renormalised problem;
+    truncation_bound = max_cost * (dropped mass) bounds the effect of the truncation on it (triangle inequality).
+    [physical_dist_lower, physical_dist_upper] is certified by qpd.transport.plan_bounds from POT's plan and dual
+    potentials on the full, untruncated problem, so it contains the exact W_1 of the given float64
+    distributions with the truncation and all rounding included, even if the simplex stopped early.
     """
     import ot  # Python Optimal Transport (Network Simplex LP)
+    from qpd.transport import plan_bounds
 
     t0 = time.perf_counter()
-    a = np.asarray(kernel.backend.to_numpy(p1), dtype=np.float64).ravel()
-    b = np.asarray(kernel.backend.to_numpy(p2), dtype=np.float64).ravel()
+    p1_np = np.asarray(kernel.backend.to_numpy(p1), dtype=np.float64)
+    p2_np = np.asarray(kernel.backend.to_numpy(p2), dtype=np.float64)
+    a = p1_np.ravel().copy()
+    b = p2_np.ravel().copy()
     sum_a = float(np.sum(a))
     sum_b = float(np.sum(b))
     if sum_a > 0:
@@ -645,9 +618,14 @@ def compute_physical_distance_w1_dense(
     b_rem = b - common
     m_diff = float(np.sum(a_rem))
     if m_diff <= 1e-15:
+        # nothing to transport beyond rounding: the bound from the moving mass alone
+        cert = plan_bounds(p1_np, p2_np, *_grid_axes(kernel.geometry))
         return {
             "physical_dist": 0.0,
-            "moving_mass": 0.0,
+            "physical_dist_lower": cert["lower"],
+            "physical_dist_upper": cert["upper"],
+            "certified_gap": cert["upper"] - cert["lower"],
+            "moving_mass": m_diff,
             "effective_eps": 0.0,
             "converged": True,
             "iterations": 0,
@@ -658,7 +636,7 @@ def compute_physical_distance_w1_dense(
             "seconds": time.perf_counter() - t0,
         }
 
-    # 2. Active-support extraction with certified Kantorovich error bound
+    # 2. Active support: cells above support_tol
     if support_tol > 0:
         idx_a = np.flatnonzero(a_rem > support_tol)
         idx_b = np.flatnonzero(b_rem > support_tol)
@@ -668,9 +646,9 @@ def compute_physical_distance_w1_dense(
 
     dropped_a = float(m_diff - np.sum(a_rem[idx_a]))
     dropped_b = float(m_diff - np.sum(b_rem[idx_b]))
-    # Triangle inequality bound accounting for dropped mass and renormalization:
-    # |W1(a_rem/m, b_rem/m) - W1(a_sub, b_sub)| <= max_cost * (dropped_a + dropped_b) / m_diff
-    trunc_bound = float(kernel.max_cost * (dropped_a + dropped_b) / max(m_diff, 1e-15))
+    # |W1(a_rem/m, b_rem/m) - W1(a_sub, b_sub)| <= max_cost * (dropped_a + dropped_b) / m_diff by the triangle
+    # inequality, hence max_cost * (dropped_a + dropped_b) for physical_dist = m_diff * W1(a_sub, b_sub)
+    trunc_bound = float(kernel.max_cost * (dropped_a + dropped_b))
 
     a_sub = a_rem[idx_a] / np.sum(a_rem[idx_a])
     b_sub = b_rem[idx_b] / np.sum(b_rem[idx_b])
@@ -679,15 +657,37 @@ def compute_physical_distance_w1_dense(
     coords_a = np.column_stack(np.unravel_index(idx_a, kernel.geometry.shape))
     coords_b = np.column_stack(np.unravel_index(idx_b, kernel.geometry.shape))
     cost_matrix = _pairwise_cost(coords_a, coords_b, kernel.geometry)
-    w1_sub, ot_log = ot.emd2(a_sub, b_sub, cost_matrix, numItermax=max_iter, log=True)
-    w1_sub = float(w1_sub)
+    plan, ot_log = ot.emd(a_sub, b_sub, cost_matrix, numItermax=max_iter, log=True)
+    w1_sub = float(ot_log["cost"])
     converged = ot_log["warning"] is None
     if not converged:
-        print(f"  [!] Network simplex stopped before optimality ({ot_log['warning']}); value is only an upper bound.")
+        print(f"  [!] Network simplex stopped before optimality ({ot_log['warning']}); "
+              f"the certified interval still holds but may be wide.")
+
+    # 4. Certificate on the full problem from POT's plan and its source potentials
+    n_cells = a.size
+    potentials = np.full(n_cells, np.nan)
+    potentials[idx_a] = ot_log["u"]
+    row_of, col_of = np.full(n_cells, -1, np.int64), np.full(n_cells, -1, np.int64)
+    row_of[idx_a] = np.arange(idx_a.size)
+    col_of[idx_b] = np.arange(idx_b.size)
+
+    def dense_plan(src: np.ndarray, snk: np.ndarray, cost: np.ndarray) -> np.ndarray:
+        rows, cols = row_of[src], col_of[snk]
+        block = np.zeros((src.size, snk.size))
+        ri, ci = np.flatnonzero(rows >= 0), np.flatnonzero(cols >= 0)
+        if ri.size and ci.size:
+            block[np.ix_(ri, ci)] = plan[np.ix_(rows[ri], cols[ci])]
+        return block
+
+    cert = plan_bounds(p1_np, p2_np, *_grid_axes(kernel.geometry), potentials=potentials, plan_block=dense_plan)
     elapsed = time.perf_counter() - t0
 
     return {
         "physical_dist": m_diff * w1_sub,
+        "physical_dist_lower": cert["lower"],
+        "physical_dist_upper": cert["upper"],
+        "certified_gap": cert["upper"] - cert["lower"],
         "moving_mass": m_diff,
         "effective_eps": 0.0,
         "converged": converged,
@@ -2765,13 +2765,15 @@ def main() -> None:
         choices=["exact", "exact-dense", "sinkhorn"],
         default="exact",
         help="Wasserstein-1 solver: 'exact' (default: sparse column generation with a certified interval, memory "
-             "linear in the number of cells), 'exact-dense' (POT dense network simplex, the reference) or "
-             "'sinkhorn' (matrix-free FFT, approximate, with certified bounds). kr-lyapunov and bh-poincare use 'exact'.",
+             "linear in the number of cells), 'exact-dense' (POT dense network simplex on the cells above "
+             "--support-tol, the reference) or 'sinkhorn' (matrix-free FFT, approximate). All three report a "
+             "certified interval, rounding included; for 'exact-dense' and 'sinkhorn' it costs O(sources x sinks). "
+             "kr-lyapunov and bh-poincare use 'exact'.",
     )
     parser.add_argument("--epsilon", type=float, default=None,
                         help="Sinkhorn regularization epsilon (default: 0.1 x the grid spacing).")
     parser.add_argument("--no-certify", action="store_true",
-                        help="Skip the certified Sinkhorn bounds (faster, but the value then has no error guarantee).")
+                        help="Skip the certified Sinkhorn interval (faster, but the value then has no error guarantee).")
     parser.add_argument("--paper-conventions", action="store_true",
                         help="Reproduce the published figures with the authors' code conventions instead of the paper's "
                              "text: Fig. 4 packet width 2pi/m, free-then-kick quantum step, centroid 'expectation'; "
@@ -2779,8 +2781,8 @@ def main() -> None:
                              "Fig. 7 authors' grids and shell bounds; Fig. 9 Hamming metric.")
     parser.add_argument("--steps", type=int, default=None, help="Number of time steps or kicks.")
     parser.add_argument("--support-tol", type=float, default=1e-14,
-                        help="Tail pruning tolerance of --solver exact-dense only (default 1e-14, with a strict bound on "
-                             "its effect). The default exact solver uses every cell.")
+                        help="Tail pruning tolerance of --solver exact-dense only (default 1e-14; its effect is bounded "
+                             "and included in the certified interval). The default exact solver uses every cell.")
 
     # Kicked Rotor options
     parser.add_argument("--m", type=int, default=None, help="Kicked rotor phase-space resolution m (N = m^2). Defaults to 96 for trajectory, [96, 192] for 'all'.")

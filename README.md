@@ -33,7 +33,7 @@ number, and extends the computations to systems up to 655 times larger in Hilber
 
 * **Everything is checkable.** The files returned by the cluster jobs are archived unchanged in
   `results/archive/`; every table in the documentation is regenerated from them by `results/make_tables.py`.
-  334 automated tests check every engine against independent references.
+  382 automated tests check every engine against independent references.
 
 ## What the results show
 
@@ -94,7 +94,7 @@ the archived results. On a workstation use small sizes only; the large runs are 
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q tests/                      # 334 tests, about 3 minutes
+python -m pytest -q tests/                      # 382 tests, about 3 minutes
 python run_hpc.py --quick --workers 2 --out-dir runs/quick      # environment check at tiny sizes (not results)
 ```
 
@@ -153,7 +153,7 @@ examples: [hpc/README.md](hpc/README.md).
 
 ## Verifying
 
-This version's code fingerprint (first 16 hex digits of the SHA-256 of `hpc/SHA256SUMS.txt`): `7db04f95b76cf986`.
+This version's code fingerprint (first 16 hex digits of the SHA-256 of `hpc/SHA256SUMS.txt`): `3e88996dbae80f14`.
 
 ```bash
 sha256sum -c hpc/SHA256SUMS.txt                       # this version of the code

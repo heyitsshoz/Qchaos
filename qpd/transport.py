@@ -1,8 +1,10 @@
 """qpd.transport: exact Wasserstein-1 distances with optimality certificates.
 
-grid_w1   W1 between two distributions on a rectangular grid whose axes may be periodic, with the Euclidean
-          (minimum-image) distance between cell centres: column generation on qpd.netsimplex.
-graph_w1  W1 for the shortest-path metric of a graph: min-cost flow on its edges (see its docstring).
+grid_w1      W1 between two distributions on a rectangular grid whose axes may be periodic, with the Euclidean
+             (minimum-image) distance between cell centres: column generation on qpd.netsimplex.
+graph_w1     W1 for the shortest-path metric of a graph: min-cost flow on its edges (see its docstring).
+plan_bounds  certified bounds on the grid W1 from the potentials and the plan of any other solver (entropic
+             Sinkhorn, a dense LP on a truncated support), valid whatever their accuracy (see its docstring).
 
 Why the grid result is exact
   1. Common mass. For a metric cost, W1(p, q) = sup over 1-Lipschitz f of sum f (p - q) (Kantorovich-Rubinstein),
@@ -26,8 +28,15 @@ Why the grid result is exact
      exact.
   6. Rounding. LB subtracts a bound on the rounding error of every c-transform value; UB adds the cost of making
      the plan exactly feasible (Altschuler, Weed and Rigollet 2017, Lemma 7: at most 2 max_c (|r_a|_1 + |r_b|_1)
-     for marginal residuals r); sums are correctly rounded (math.fsum). So LB <= W1 <= UB holds for the given
-     float distributions, not just up to rounding.
+     for marginal residuals r); sums are correctly rounded (math.fsum). The inputs are rounded as well:
+     normalising p and q and forming p - q move the difference by at most 3u (|p|_1 + |q|_1) in l1 (u the unit
+     roundoff). UB covers this at max_c per unit: the rounding procedure of Lemma 7 first only removes mass and
+     then adds a coupling whose total mass is at most the marginal error. LB covers it through Kantorovich-
+     Rubinstein duality: for the dual pair (phi - k, psi + k), the function x -> min_j (c(x, y_j) - psi_j - k)
+     is 1-Lipschitz, at least phi_i - k at every source and at most -(psi_j + k) at every sink, so it is a
+     feasible KR potential whose values lie in [-max psi - k, max_c - min psi - k]; k centres that range, so the
+     input error costs at most its half-width per unit, (max_c + max psi - min psi) / 2, whatever the potentials.
+     So LB <= W1 <= UB holds for the given float distributions, not just up to rounding.
 """
 
 from __future__ import annotations
@@ -92,6 +101,16 @@ def _pair_costs(ca, cb, shape, spacing, periodic):
     out = np.empty(ca.shape[0])
     for k in prange(ca.shape[0]):
         out[k] = _dist(ca, k, cb, k, shape, spacing, periodic)
+    return out
+
+
+@njit(parallel=True, cache=True)
+def _block_costs(ca, cb, shape, spacing, periodic):
+    """Distances between every cell of ca (rows) and every cell of cb (columns)."""
+    out = np.empty((ca.shape[0], cb.shape[0]))
+    for i in prange(ca.shape[0]):
+        for j in range(cb.shape[0]):
+            out[i, j] = _dist(ca, i, cb, j, shape, spacing, periodic)
     return out
 
 
@@ -362,6 +381,7 @@ class W1Result:
     n_sinks: int = 0
     pairs_checked: int = 0
     seconds: float = 0.0
+    dual_sup: float = 0.0        # bound on the centred KR potential behind `lower` (input-rounding term, item 6)
     plan_support: tuple = field(default=(np.empty(0, np.int64), np.empty(0, np.int64)), repr=False)
 
 
@@ -432,17 +452,18 @@ def _solve_masses(a, b, ca, cb, metric, options: GridOptions) -> W1Result:
         keys = np.union1d(keys, new)
         ns.add_arcs(new // nb, na + new % nb, cost_fn(new // nb, new % nb))
 
-    lower, upper = _certify(ns, a, b, ca, cb, metric, trees, options.leaf_level)
+    lower, upper, dual_sup = _certify(ns, a, b, ca, cb, metric, trees, options.leaf_level)
     tree = ns.parc[ns.parc >= 0]
     pos = tree[ns.flow[tree] > 0]
     return W1Result(value=ns.objective, lower=lower, upper=upper, converged=not violated,
                     rounds=rounds, arcs=ns.m, pivots=ns.iterations, n_sources=na, n_sinks=nb,
-                    pairs_checked=pairs_checked, seconds=time.perf_counter() - t_start,
+                    pairs_checked=pairs_checked, seconds=time.perf_counter() - t_start, dual_sup=dual_sup,
                     plan_support=(ns.tail[pos], ns.head[pos] - na))
 
 
 def _certify(ns, a, b, ca, cb, metric, trees, leaf_level):
-    """Rigorous bounds LB <= W1(a, b) <= UB for the current solution (see module docstring, items 3 and 6)."""
+    """Rigorous bounds LB <= W1(a, b) <= UB for the current solution (see module docstring, items 3 and 6), and
+    the bound on the centred KR potential behind LB, which prices the input rounding in grid_w1."""
     na, nb = a.size, b.size
     shape, spacing, periodic = metric.arrays()
     phi = ns.pi[:na].copy()
@@ -458,11 +479,16 @@ def _certify(ns, a, b, ca, cb, metric, trees, leaf_level):
     psi = -ns.pi[na:]
     slack = max(0.0, float(np.max(ctr - psi)))
     pruned_min_scan(trees[0], phi, trees[1], psi, ctr, np.full(nb, -1, np.int64), metric, slack)
-    cmax = metric.diameter
+    cmax = metric.diameter * (1 + 8 * _U)      # >= every exact distance (the diameter is computed to within 4u)
     # each computed value c_ij - phi_i (and each box bound) is within a few ulps of its exact value; 32 u of
-    # the largest magnitude involved is a safe bound, so ctr - eta <= the exact c-transform
+    # the largest magnitude involved is a safe bound, so g = ctr - eta <= the exact c-transform
     eta = 32 * _U * (cmax + float(np.abs(phi).max()) + float(np.abs(psi).max()))
-    lb_terms = np.concatenate([a * phi, b * (ctr - eta)])
+    g = ctr - eta
+    # centre the pair (phi - k, g + k) so that its KR potential has the smallest bound (module docstring, item 6)
+    g_lo, g_hi = float(g.min()), float(g.max())
+    k = 0.5 * (cmax - g_lo - g_hi)
+    dual_sup = max(abs(g_hi + k), abs(cmax - g_lo - k)) * (1 + 4 * _U)
+    lb_terms = np.concatenate([a * (phi - k), b * (g + k)])
     lower = math.fsum(lb_terms.tolist())
     lower -= 4 * _U * float(np.abs(lb_terms).sum())
     # upper bound: plan cost plus the cost of repairing its marginal residuals (Altschuler-Weed-Rigollet)
@@ -476,7 +502,7 @@ def _certify(ns, a, b, ca, cb, metric, trees, leaf_level):
     c = _pair_costs(ca[ti], cb[tj], shape, spacing, periodic)
     plan = math.fsum((c * x).tolist())
     upper = plan * (1 + 24 * _U) + 2 * cmax * resid
-    return lower, upper
+    return lower, upper, dual_sup
 
 
 def graph_w1(p, q, eu, ev, edge_cost=None, n_nodes=None) -> dict:
@@ -546,26 +572,170 @@ def grid_w1(p, q, shape, spacings, periodic, options: GridOptions | None = None)
     """
     options = options or GridOptions()
     t0 = time.perf_counter()
-    metric = GridMetric(tuple(int(n) for n in shape), tuple(float(s) for s in spacings),
-                        tuple(bool(x) for x in periodic))
+    metric = _grid_metric(shape, spacings, periodic)
+    diff, ia, ib, input_err = _difference(p, q)
+    a, b = diff[ia], -diff[ib]
+    base = {"moving_mass": 0.5 * (math.fsum(a.tolist()) + math.fsum(b.tolist())),
+            "active_sources": int(ia.size), "active_sinks": int(ib.size)}
+    cmax = metric.diameter * (1 + 8 * _U)
+    if ia.size == 0 or ib.size == 0:
+        return {**base, "value": 0.0, "lower": 0.0, "upper": _mass_bound(diff, input_err, cmax), "converged": True,
+                "rounds": 0, "arcs": 0, "pivots": 0, "pairs_checked": 0, "seconds": time.perf_counter() - t0}
+    ca = np.column_stack(np.unravel_index(ia, metric.shape)).astype(np.int64)
+    cb = np.column_stack(np.unravel_index(ib, metric.shape)).astype(np.int64)
+    res = _solve_masses(a, b, ca, cb, metric, options)
+    # input rounding (module docstring, item 6): at most max_c per unit for the upper bound, at most the bound
+    # of the centred KR potential per unit for the lower bound
+    return {**base, "value": res.value, "lower": max(0.0, res.lower - res.dual_sup * input_err),
+            "upper": res.upper + cmax * input_err, "converged": res.converged, "rounds": res.rounds,
+            "arcs": res.arcs, "pivots": res.pivots, "pairs_checked": res.pairs_checked,
+            "seconds": time.perf_counter() - t0}
+
+
+def _grid_metric(shape, spacings, periodic) -> GridMetric:
+    return GridMetric(tuple(int(n) for n in shape), tuple(float(s) for s in spacings),
+                      tuple(bool(x) for x in periodic))
+
+
+def _difference(p, q):
+    """p - q for p and q normalised here (flattened), its sources ia (> 0) and sinks ib (< 0), and a bound on the
+    l1 distance between the computed difference and the exact difference of the normalised inputs: each
+    normalised value is within 2u of its exact value (correctly rounded sum, one division) and the subtraction
+    adds u |p - q|, at most 3u (|p|_1 + |q|_1) in all; 4u leaves room for the second-order terms."""
     p = np.asarray(p, np.float64).ravel()
     q = np.asarray(q, np.float64).ravel()
     p = p / math.fsum(p.tolist())
     q = q / math.fsum(q.tolist())
     diff = p - q
-    ia, ib = np.flatnonzero(diff > 0), np.flatnonzero(diff < 0)
+    input_err = 4 * _U * (math.fsum(np.abs(p).tolist()) + math.fsum(np.abs(q).tolist()))
+    return diff, np.flatnonzero(diff > 0), np.flatnonzero(diff < 0), input_err
+
+
+def _mass_bound(diff, input_err, cmax) -> float:
+    """Upper bound on W1 from the moving mass alone, max_c * (|p - q|_1 / 2 + rounding), with room to spare."""
+    return cmax * (math.fsum(np.abs(diff).tolist()) + input_err)
+
+
+def plan_bounds(p, q, shape, spacings, periodic, potentials=None, plan_block=None,
+                chunk_entries: int = 8_000_000) -> dict:
+    """Certified bounds lower <= W1(p, q) <= upper on a grid (the metric of grid_w1) from the output of any
+    transport solver: candidate dual potentials and a candidate plan, of any accuracy. p and q are normalised
+    here as in grid_w1, so the bounds hold for the given float64 distributions, rounding included.
+
+    potentials  array over all cells (flattened like p); its finite values at the sources (cells with p > q)
+                are used, the others ignored. None: lower = 0.
+    plan_block  function (src, snk, cost) -> non-negative matrix: the candidate plan between the source cells src
+                and the sink cells snk (flat indices), whose distances are `cost`; entries that are negative or
+                not finite count as 0. None: the zero plan.
+    With neither, the bounds are [0, max_c * (|p - q|_1 + rounding)] at once.
+
+    lower  g = c-transform of the finite potentials over the sources, then f = c-transform of g over the sinks,
+           less a rounding margin: f_i + g_j <= c_ij for every pair, whatever the potentials were, so
+           sum a f + sum b g <= W1 (weak duality). The pair is centred and the input rounding is priced as in
+           grid_w1 (module docstring, item 6).
+    upper  the plan is scaled down to the marginals and completed by the outer product of the remaining deficits
+           (the rounding procedure of Altschuler, Weed and Rigollet 2017, Algorithm 2), which gives a coupling;
+           its cost is computed explicitly from the exact distances. Rounding in these sums is bounded a priori
+           (n terms: (n - 1) u of their total), and the marginal error that remains is repaired at 2 max_c per
+           unit (their Lemma 7), the input rounding at max_c per unit.
+    Every distance and plan entry is computed here, so errors of the solver that produced the candidates (an FFT,
+    an early stop, a truncated support) can widen the interval but not invalidate it. Cost: four passes over all
+    source-sink pairs, in blocks of about chunk_entries pairs.
+    """
+    t0 = time.perf_counter()
+    metric = _grid_metric(shape, spacings, periodic)
+    diff, ia, ib, input_err = _difference(p, q)
     a, b = diff[ia], -diff[ib]
-    mass = 0.5 * (math.fsum(a.tolist()) + math.fsum(b.tolist()))
-    # rounding of p, q and of p - q moves at most this much mass, which costs at most diameter per unit
-    input_slack = metric.diameter * 4 * _U * (math.fsum(np.abs(p).tolist()) + math.fsum(np.abs(q).tolist()))
-    base = {"moving_mass": mass, "active_sources": int(ia.size), "active_sinks": int(ib.size)}
-    if ia.size == 0 or ib.size == 0:
-        return {**base, "value": 0.0, "lower": 0.0, "upper": input_slack, "converged": True,
-                "rounds": 0, "arcs": 0, "pivots": 0, "pairs_checked": 0, "seconds": time.perf_counter() - t0}
+    na, nb = ia.size, ib.size
+    sum_a, sum_b = math.fsum(a.tolist()), math.fsum(b.tolist())
+    base = {"moving_mass": 0.5 * (sum_a + sum_b), "active_sources": int(na), "active_sinks": int(nb)}
+    cmax = metric.diameter * (1 + 8 * _U)
+    if na == 0 or nb == 0 or (potentials is None and plan_block is None):
+        return {**base, "lower": 0.0, "upper": _mass_bound(diff, input_err, cmax),
+                "seconds": time.perf_counter() - t0}
+
+    shp, spc, per = metric.arrays()
     ca = np.column_stack(np.unravel_index(ia, metric.shape)).astype(np.int64)
     cb = np.column_stack(np.unravel_index(ib, metric.shape)).astype(np.int64)
-    res = _solve_masses(a, b, ca, cb, metric, options)
-    return {**base, "value": res.value, "lower": max(0.0, res.lower - input_slack),
-            "upper": res.upper + input_slack, "converged": res.converged, "rounds": res.rounds,
-            "arcs": res.arcs, "pivots": res.pivots, "pairs_checked": res.pairs_checked,
-            "seconds": time.perf_counter() - t0}
+    step = max(1, chunk_entries // nb)
+    blocks = [slice(i, min(i + step, na)) for i in range(0, na, step)]
+
+    def cost(s):
+        return _block_costs(ca[s], cb, shp, spc, per)
+
+    def plan(s, c):
+        if plan_block is None:
+            return np.zeros_like(c)
+        with np.errstate(invalid="ignore"):
+            F = np.asarray(plan_block(ia[s], ib, c), np.float64)
+            return np.where(np.isfinite(F) & (F > 0), F, 0.0)
+
+    # pass 1: g = c-transform of the finite candidate potentials over the sources
+    f0 = None if potentials is None else np.asarray(potentials, np.float64).ravel()[ia]
+    ok = np.zeros(na, bool) if f0 is None else np.isfinite(f0)
+    have_dual = bool(ok.any())
+    if have_dual:
+        g = np.full(nb, np.inf)
+        for s in blocks:
+            rows = ok[s]
+            if rows.any():
+                g = np.minimum(g, (cost(s)[rows] - f0[s][rows, None]).min(axis=0))
+    # pass 2: f = c-transform of g over the sinks, and the row sums of the plan
+    fc = np.empty(na)
+    r = np.zeros(na)
+    for s in blocks:
+        c = cost(s)
+        if have_dual:
+            fc[s] = (c - g[None, :]).min(axis=1)
+        r[s] = plan(s, c).sum(axis=1)
+
+    lower, dual_sup = 0.0, 0.0
+    if have_dual:
+        g_lo, g_hi = float(g.min()), float(g.max())
+        # each computed c_ij - g_j exceeds its exact value by at most 10 u (max_c + max|g|) (distance to 8 u, one
+        # subtraction), so with eta, f - eta <= c_ij - g_j for every pair; g is used as computed
+        eta = 16 * _U * (cmax + max(abs(g_lo), abs(g_hi)))
+        k = 0.5 * (cmax - g_lo - g_hi)
+        dual_sup = max(abs(g_hi + k), abs(cmax - g_lo - k)) * (1 + 4 * _U)
+        # each term has at most three roundings (two subtractions and a product, or an addition and a product),
+        # the correctly rounded sum one more
+        terms = np.concatenate([a * (fc - eta - k), b * (g + k)])
+        lower = math.fsum(terms.tolist()) - 6 * _U * float(np.abs(terms).sum()) - dual_sup * input_err
+        lower = lower if math.isfinite(lower) and lower > 0.0 else 0.0
+
+    # pass 3: scale the rows down to the source masses, then the column sums
+    x = np.minimum(a / np.where(r > 0, r, np.inf), 1.0)
+    col = np.zeros(nb)
+    for s in blocks:
+        col += (x[s, None] * plan(s, cost(s))).sum(axis=0)
+    y = np.minimum(b / np.where(col > 0, col, np.inf), 1.0)
+    e_col = np.maximum(b - y * col, 0.0)            # the sink deficits left by the scaled plan
+    # pass 4: the scaled plan G: its cost, its marginals, and the distances needed for the deficit coupling
+    R, C = np.zeros(na), np.zeros(nb)
+    row_cost, c_err = np.zeros(na), np.zeros(na)
+    for s in blocks:
+        c = cost(s)
+        G = (x[s, None] * plan(s, c)) * y[None, :]
+        R[s] = G.sum(axis=1)
+        C += G.sum(axis=0)
+        row_cost[s] = (c * G).sum(axis=1)
+        c_err[s] = c @ e_col
+    # the coupling is G + e_row e_col^T / s_row, and its marginal errors rho (sources) and kap (sinks)
+    e_row = np.maximum(a - R, 0.0)
+    s_row, s_col = math.fsum(e_row.tolist()), math.fsum(e_col.tolist())
+    if s_row > 0.0:
+        fill = math.fsum((e_row * c_err).tolist()) / s_row
+        rho, kap = R + e_row * (s_col / s_row) - a, C + e_col - b
+    else:
+        fill = 0.0
+        rho, kap = R - a, C - b
+    # a priori rounding bounds: a sum of n non-negative terms is within (n - 1) u of its value, a distance within
+    # 8 u; nmax covers the longest sums (rows of nb terms, columns accumulated over na rows) with room to spare
+    nmax = 2 * max(na, nb) + 16
+    resid = (math.fsum(np.abs(rho).tolist()) + math.fsum(np.abs(kap).tolist())) * (1 + 4 * _U) \
+        + 2 * _U * nmax * (math.fsum(R.tolist()) + math.fsum(C.tolist()) + sum_a + sum_b + s_row + s_col)
+    plan_cost = math.fsum(row_cost.tolist())
+    # 1e-300 covers products that underflow; the cost is a sum of non-negative terms
+    upper = (plan_cost + fill) * (1 + 2 * _U * nmax) + 1e-300 + 2 * cmax * resid + cmax * input_err
+    return {**base, "lower": lower, "upper": upper, "plan_cost": plan_cost, "fill_cost": fill,
+            "dual_sup": dual_sup, "seconds": time.perf_counter() - t0}

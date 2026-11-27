@@ -107,10 +107,11 @@ comparable: the Eq. (23) metric's largest distance k (N - k) grows with N, and n
 * **The released code against the round-3 cluster run** (21 Nov 2026, on a workstation with different NumPy and
   SciPy versions): every paper-figure run except the two authors'-indicator Fig. 5 runs, 18 output files, agree to
   3.5e-12 relative or better (`results/regression_2026-11-21.txt`).
-* **Tests.** 334 automated tests (plus 3 that run only on request: the GPU tests, and two dense checks at
+* **Tests.** 382 automated tests (plus 3 that run only on request: the GPU tests, and two dense checks at
   n > 32,766 that need a cluster node) check every engine against independent references
   (dense LP solvers, full-matrix formulas, complex Schur, expm), the certificates against deliberate
-  perturbations, and the whole pipeline end to end.
+  perturbations (those of the optional Sinkhorn and dense W1 solvers also against random and invalid inputs),
+  and the whole pipeline end to end.
 
 ## 4. What did not finish, and why
 

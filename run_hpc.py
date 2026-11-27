@@ -388,13 +388,15 @@ def summarize(dirs: dict[str, Path], quick: bool) -> dict[str, Any]:
     _, ex = _load(res / "kr_traj_m96_chaotic_K1.5")
     _, sk = _load(res / "kr_traj_m96_chaotic_K1.5_sinkhorn")
     if ex and sk and "physical_dist_lower" in sk[0]:
-        exact = {r["kick"]: r["physical_dist"] for r in ex}
+        exact = {r["kick"]: r for r in ex}
         rows = [r for r in sk if r["kick"] in exact]
         S["sinkhorn_check_m96"] = {
-            "max_midpoint_error_percent": max(100 * abs(r["physical_dist"] - exact[r["kick"]]) / exact[r["kick"]] for r in rows),
-            "exact_inside_certified_interval_every_kick": all(
-                r["physical_dist_lower"] <= exact[r["kick"]] * (1 + 1e-9) and exact[r["kick"]] <= r["physical_dist_upper"] * (1 + 1e-9)
-                for r in rows)}
+            "max_midpoint_error_percent": max(100 * abs(r["physical_dist"] - exact[r["kick"]]["physical_dist"])
+                                              / exact[r["kick"]]["physical_dist"] for r in rows),
+            # both intervals are certified for the same W1, so they must overlap at every kick
+            "certified_intervals_overlap_every_kick": all(
+                r["physical_dist_lower"] <= exact[r["kick"]]["physical_dist_upper"]
+                and exact[r["kick"]]["physical_dist_lower"] <= r["physical_dist_upper"] for r in rows)}
 
     not_converged = []
     for folder in (pr, res):

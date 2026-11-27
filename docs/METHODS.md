@@ -137,7 +137,15 @@ Code: `qpd/transport.py` (grids), `qpd/netsimplex.py` (min-cost flow). Every W1 
 5. **Rounding.** The lower bound subtracts a bound on the rounding error of every c-transform value; the upper
    bound adds the cost of repairing the plan's marginal residuals (the rounding procedure of Lemma 7 of [7] moves
    at most 2 (|r_a|_1 + |r_b|_1) of mass, so the cost changes by at most 2 max(c) (|r_a|_1 + |r_b|_1)); sums are
-   correctly rounded (`math.fsum`). The certified interval is typically 1e-12 to 1e-9 of the value wide
+   correctly rounded (`math.fsum`). The input distributions are rounded as well: normalizing P and Q and forming
+   P - Q move the difference by at most 3u (|P|_1 + |Q|_1) in l1, with u = 2^-53. The upper bound covers this at
+   max(c) per unit of mass (that rounding procedure first only removes mass, then adds a coupling of the remaining
+   deficits, whose total mass is at most the marginal error). The lower bound covers it through
+   Kantorovich-Rubinstein duality: shifted to (phi - k, psi^c + k), the dual pair defines the 1-Lipschitz function
+   x -> min_j (c(x, y_j) - psi^c_j - k), a feasible potential whose values lie in an interval of width
+   max(c) + (max psi^c - min psi^c); k centres that interval, so each unit of input error costs at most its
+   half-width, which is at most about max(c) for any potentials, converged or not (psi^c is 1-Lipschitz).
+   The certified interval is typically 1e-12 to 1e-9 of the value wide
    (results/TABLES.md). The reported value itself is the cost of the final plan; it can lie outside the interval
    by up to the interval's width, because the plan's marginals hold only to rounding (observed: 1.7e-12 below the
    lower bound at m = 384). The interval is the result to quote.
@@ -151,9 +159,31 @@ Checks (tests/): exact agreement with networkx on integer data, with POT's netwo
 HiGHS on float data; certificate validity before convergence; pruned scan equal to brute force; mutation tests
 (a removed arc, a broken bound, an invalid certificate) are caught.
 
-`--solver sinkhorn` is an approximation. It reports an interval that is certified to contain the exact W1 (from
-a feasible plan and a feasible dual pair), with the interval's midpoint as the value; `--no-certify` drops the
-interval and with it any guarantee.
+**The optional solvers.** `--solver sinkhorn` (entropic transport [4], matrix-free with FFTs) and
+`--solver exact-dense` (POT's dense network simplex [10] on the cells whose difference exceeds `--support-tol`)
+are certified by the same arguments (`plan_bounds` in `qpd/transport.py`), from the potentials and the plan the
+solver returns, whatever their accuracy:
+
+* lower bound: the c-transform g of the solver's source potentials over the sources, then the c-transform of g
+  over the sinks, less a rounding margin, is dual feasible for the full problem; the pair is centred and the input
+  rounding priced as in item 5;
+* upper bound: the solver's plan is scaled down to the marginals and completed by the outer product of the
+  remaining deficits (the rounding procedure of [7], Algorithm 2), a coupling of the full problem whose cost is
+  computed explicitly. Rounding in these sums is bounded a priori ((n - 1) u of a sum of n non-negative terms),
+  and the marginal error left after it is repaired at 2 max(c) per unit (Lemma 7 of [7]).
+
+Every distance and plan entry is recomputed from the cell coordinates. So the FFTs of the Sinkhorn solver, an
+early stop, or the dense solver's truncated support can widen the interval but cannot invalidate it, and for the
+dense solver the interval includes the effect of the dropped tails. The value reported is the interval's
+midpoint for Sinkhorn and the optimum of the truncated problem for the dense solver (whose `truncation_bound`
+bounds the truncation's effect on that value). The certificate costs O(sources x sinks) per distance;
+`--no-certify` (Sinkhorn only) skips it, and the value then has no guarantee. Checks (tests/test_transport.py):
+the bounds hold for random potentials and plans, including invalid entries; with optimal inputs they close to
+rounding level; the Sinkhorn interval contains the exact W1 and narrows as epsilon decreases; the dense interval
+contains it with and without truncation; deliberately broken versions of the certificate fail these tests. As an
+end-to-end reference that shares no code with this package, the intervals of all three solvers must also contain
+the W1 that POT computes from a table of cell distances built separately in the test (a distance function wrong
+by one part in a million fails it).
 
 ## 4. Time evolution
 
@@ -332,7 +362,8 @@ which needs no unfolding [26]: 2 ln 2 - 1 = 0.386 for Poisson statistics, about 
 
 | Quantity | Status |
 |---|---|
-| Every W1 value | certified interval, rigorous for the float64 input distributions, rounding included |
+| Every W1 value (exact, exact-dense and Sinkhorn grid solvers, graph solver) | certified interval, rigorous for the float64 input distributions, rounding included (`--no-certify` removes it from Sinkhorn values) |
+| Authors' indicator (Fig. 5 with `--paper-conventions`; their cost matrix, not a metric) | optimum of the LP by POT's network simplex, with its optimality flag; no interval |
 | Infinite-time distributions | rigorous bound on the effect of eigenvector errors (Section 6), from measured residuals and orthonormality defects |
 | Chebyshev truncation (Bose-Hubbard, XXZ) | rigorous |
 | Kicked-rotor Floquet dynamics | exact map; rounding measured (round trip), not bounded |
@@ -341,6 +372,18 @@ which needs no unfolding [26]: 2 ln 2 - 1 = 0.386 for Poisson statistics, about 
 | Mean-field trajectories | estimated from two tolerances, not bounded |
 | Growth rates | statistical: bootstrap standard errors over pairs |
 | Planning of slicing intervals (inertia counts) | not certified, and not needed: completeness is certified by counting |
+
+How the entries combine. A W1 interval certifies the transport step only: it holds for the float64
+distributions the solver was given. The errors of those distributions are separate entries of the table and are
+recorded separately, never folded into the W1 interval. For an infinite-time value the rigorous statement is
+lower - `eigvec_w1_error_bound` <= (exact value) <= upper + `eigvec_w1_error_bound` (Section 6). For a
+Bose-Hubbard distance in time, the bound on the Chebyshev truncation's effect (`dynamics_error_bound_L*` in every
+row) widens the interval in the same way; the rounding of the time evolution is measured by the round trip, not
+bounded, and is reported next to the interval (`propagation` in the metadata) rather than added to it. Bootstrap errors of growth rates are statistical: they
+describe the sample of pairs, not a numerical error. None of these entries is a physical approximation. The
+finite hbar, the coarse graining into Planck cells and the finite times are part of the definition of the
+computed quantity; how the results depend on them is studied by varying m and L (docs/RESULTS.md), and is not
+part of any error bar.
 
 ## 11. Software
 

@@ -22,6 +22,12 @@ status, time and peak memory of every step, `node_memory.txt`), the `check_ceili
 results bundle. The files are as returned, so they contain the cluster's absolute paths and host names, and the
 dates of the nodes' clocks, some of which were wrong (2021, 2023).
 
+The W1 intervals in the archives were computed by the code versions listed above. The released
+`qpd/transport.py` prices the rounding of the input distributions in the lower bound after centring the dual
+pair (docs/METHODS.md, Section 3, item 5), which those versions did not do; for the same solve, its lower bound
+differs from the archived one by less than 1e-14 times the grid diameter, and its upper bound is the same up to
+rounding. No number quoted in the documentation depends on that difference.
+
 ## Scripts
 
 | Command (from the repository root) | What it does |

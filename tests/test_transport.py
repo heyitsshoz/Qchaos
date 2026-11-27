@@ -297,3 +297,178 @@ def test_exact_w1_of_a_phase_shift_lies_between_its_ring_bounds(L, cells):
     hi = float(_ring_w1(P, Q, L).sum())
     res = grid_w1(P, Q, (L,) * 4, (1.0 / L,) * 4, (False, True, False, True), FORCE_CG)
     assert res["converged"] and lo * (1 - 1e-12) <= res["value"] <= hi * (1 + 1e-12)
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# Certificates for the other solvers (plan_bounds): Sinkhorn and the dense reference
+# ----------------------------------------------------------------------------------------------------------------
+
+def _grid_case(seed):
+    """A small grid (2D torus, 4D Bose-Hubbard-like, or 2D open and anisotropic) and two distributions on it."""
+    rng = np.random.default_rng(300 + seed)
+    kind = seed % 3
+    if kind == 0:
+        m = int(rng.integers(5, 12))
+        shape, spacings, periodic = (m, m), (2 * math.pi / m,) * 2, (True, True)
+    elif kind == 1:
+        shape, spacings, periodic = (4, 4, 4, 4), (0.25,) * 4, (False, True, False, True)
+    else:
+        shape, spacings, periodic = (7, 5), (0.3, 0.7), (False, False)
+    p = _gaussian(shape, rng.uniform(0, 4, len(shape)), rng.uniform(0.7, 2.5), periodic, rng)
+    q = _gaussian(shape, rng.uniform(0, 4, len(shape)), rng.uniform(0.7, 2.5), periodic, rng) if seed % 2 \
+        else rng.random(shape)
+    return rng, shape, spacings, periodic, p, q
+
+
+def _kernel(shape, spacings, periodic):
+    import quantum_physical_distance as q
+    geometry = q.GridGeometry(shape, spacings, tuple(i for i, per in enumerate(periodic) if per))
+    return q, q.MultiScaleFFTKernel(geometry, q.ArrayBackend("numpy"))
+
+
+def _consistent(lo, hi, exact):
+    """Two certified intervals for the same W1 must overlap."""
+    return lo <= hi and lo <= exact["upper"] and exact["lower"] <= hi
+
+
+@pytest.mark.parametrize("seed", range(9))
+def test_plan_bounds_hold_for_arbitrary_candidates(seed):
+    """The certificate must hold whatever the solver handed it: random potentials with nan and inf entries,
+    random plans with negative, huge or nan entries, the zero plan, no potentials."""
+    from qpd.transport import plan_bounds
+    rng, shape, spacings, periodic, p, q = _grid_case(seed)
+    exact = grid_w1(p, q, shape, spacings, periodic)
+    n = p.size
+    noisy = rng.normal(0, 3, n)
+    noisy[rng.random(n) < 0.1] = np.inf
+    huge = rng.normal(0, 1e3, n)
+    huge[rng.random(n) < 0.2] = np.nan
+    shifted = rng.normal(-50, 1, n)                 # large offset with gaps: the gaps need potentials of their own
+    shifted[rng.random(n) < 0.3] = np.nan
+    plans = [None,
+             lambda src, snk, c: rng.random(c.shape),
+             lambda src, snk, c: np.where(rng.random(c.shape) < 0.3, -1.0, 1e5 * rng.random(c.shape)),
+             lambda src, snk, c: np.full(c.shape, np.nan)]
+    for potentials in (None, noisy, huge, shifted):
+        for plan in plans:
+            res = plan_bounds(p, q, shape, spacings, periodic, potentials, plan)
+            assert _consistent(res["lower"], res["upper"], exact)
+
+
+@pytest.mark.parametrize("seed", range(9))
+def test_plan_bounds_are_tight_for_optimal_candidates(seed):
+    """With POT's optimal plan and dual potentials the interval closes to rounding level."""
+    from qpd.transport import plan_bounds
+    _, shape, spacings, periodic, p, q = _grid_case(seed)
+    exact = grid_w1(p, q, shape, spacings, periodic)
+    d = p.ravel() / p.sum() - q.ravel() / q.sum()
+    ia, ib = np.flatnonzero(d > 0), np.flatnonzero(d < 0)
+    metric = GridMetric(shape, spacings, periodic)
+    I, J = (x.ravel() for x in np.meshgrid(np.arange(ia.size), np.arange(ib.size), indexing="ij"))
+    C = metric.cost(np.column_stack(np.unravel_index(ia, shape))[I],
+                    np.column_stack(np.unravel_index(ib, shape))[J]).reshape(ia.size, ib.size)
+    G, log = ot.emd(d[ia] / d[ia].sum(), -d[ib] / -d[ib].sum(), C, numItermax=100_000_000, log=True)
+    potentials = np.full(p.size, np.nan)
+    potentials[ia] = log["u"]
+    row, col = np.full(p.size, -1), np.full(p.size, -1)
+    row[ia], col[ib] = np.arange(ia.size), np.arange(ib.size)
+    res = plan_bounds(p, q, shape, spacings, periodic, potentials, lambda src, snk, c: G[np.ix_(row[src], col[snk])])
+    assert _consistent(res["lower"], res["upper"], exact)
+    assert res["upper"] - res["lower"] <= 1e-10 * exact["value"]
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_sinkhorn_interval_contains_the_exact_value_and_narrows_with_epsilon(seed):
+    """--solver sinkhorn: the certified interval must contain the exact W1 at every epsilon, and close in as
+    epsilon decreases (2, 1, 0.5 grid spacings, all reached by the annealing on these grids)."""
+    _, shape, spacings, periodic, p, q = _grid_case(seed)
+    qpd_main, kernel = _kernel(shape, spacings, periodic)
+    exact = grid_w1(p, q, shape, spacings, periodic)
+    widths = []
+    for scale in (2.0, 1.0, 0.5):
+        res = qpd_main.compute_physical_distance_w1(p, q, kernel, target_eps=scale * min(spacings))
+        assert math.isclose(res["effective_eps"], scale * min(spacings))
+        assert _consistent(res["physical_dist_lower"], res["physical_dist_upper"], exact)
+        assert res["physical_dist_lower"] <= res["physical_dist"] <= res["physical_dist_upper"]
+        widths.append(res["physical_dist_upper"] - res["physical_dist_lower"])
+    assert widths[0] > widths[1] > widths[2]
+
+
+@pytest.mark.parametrize("seed", range(6))
+@pytest.mark.parametrize("support_tol", [1e-14, 1e-4])
+def test_dense_reference_interval_includes_its_truncation(seed, support_tol):
+    """--solver exact-dense: the interval contains the exact W1 with the dropped tails included; truncation_bound
+    (in the units of physical_dist) bounds the truncation's effect on the value; nothing dropped: rounding only."""
+    _, shape, spacings, periodic, p, q = _grid_case(seed)
+    q = 0.97 * p / p.sum() + 0.03 * q / q.sum()          # small moving mass: the tails matter
+    qpd_main, kernel = _kernel(shape, spacings, periodic)
+    exact = grid_w1(p, q, shape, spacings, periodic)
+    p_before = p.copy()
+    res = qpd_main.compute_physical_distance_w1_dense(p, q, kernel, support_tol=support_tol)
+    assert np.array_equal(p, p_before)                    # the inputs are not normalised in place
+    assert res["converged"]
+    assert _consistent(res["physical_dist_lower"], res["physical_dist_upper"], exact)
+    assert abs(res["physical_dist"] - exact["value"]) <= res["truncation_bound"] + 1e-11 * exact["value"]
+    if res["truncation_bound"] == 0.0:
+        assert res["physical_dist_upper"] - res["physical_dist_lower"] <= 1e-10 * exact["value"]
+
+
+def test_identical_distributions_give_a_rounding_level_interval_in_every_solver():
+    _, shape, spacings, periodic, p, _ = _grid_case(0)
+    qpd_main, kernel = _kernel(shape, spacings, periodic)
+    for res in (qpd_main.compute_physical_distance_w1(p, p.copy(), kernel),
+                qpd_main.compute_physical_distance_w1_dense(p, p.copy(), kernel)):
+        assert res["physical_dist"] == 0.0
+        assert res["physical_dist_lower"] == 0.0 <= res["physical_dist_upper"] <= 1e-14
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_centred_dual_bound_stays_within_the_diameter_before_convergence(seed):
+    """Stopped after one round, the network-simplex potentials can be several diameters large; centring the dual
+    pair keeps the KR potential that prices the input rounding within the diameter (module docstring, item 6)."""
+    from qpd.transport import _solve_masses
+    rng = np.random.default_rng(20 + seed)
+    m = 18
+    shape, spacings, periodic = (m, m), (2 * math.pi / m,) * 2, (True, True)
+    p = _gaussian(shape, rng.uniform(0, m, 2), 2.0, periodic, rng)
+    q = _gaussian(shape, rng.uniform(0, m, 2), 3.0, periodic, rng)
+    d = p.ravel() / p.sum() - q.ravel() / q.sum()
+    ia, ib = np.flatnonzero(d > 0), np.flatnonzero(d < 0)
+    metric = GridMetric(shape, spacings, periodic)
+    res = _solve_masses(d[ia], -d[ib], np.column_stack(np.unravel_index(ia, shape)).astype(np.int64),
+                        np.column_stack(np.unravel_index(ib, shape)).astype(np.int64), metric,
+                        GridOptions(dense_pairs=0, k_nearest=1, multiscale=False, max_rounds=1, leaf_level=0))
+    assert 0.0 < res.dual_sup <= metric.diameter * (1 + 1e-12)
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_every_interval_contains_a_w1_computed_from_scratch(seed):
+    """An end-to-end reference that shares no code with the package: the cell distances of a 14 x 14 torus are
+    built here with plain numpy and the transport problem on all cells is solved by POT. The intervals of the
+    exact, dense and Sinkhorn solvers, and of plan_bounds given a random plan and random potentials, must contain
+    that value, to within the reference's own rounding (1e-13 of the value)."""
+    from qpd.transport import plan_bounds
+    rng = np.random.default_rng(100 + seed)
+    m = 14
+    s = 2 * math.pi / m
+    shape, spacings, periodic = (m, m), (s, s), (True, True)
+    p = _gaussian(shape, rng.uniform(0, m, 2), rng.uniform(1.0, 2.0), periodic, rng)
+    q = _gaussian(shape, rng.uniform(0, m, 2), rng.uniform(1.0, 2.0), periodic, rng)
+    ix, iy = np.divmod(np.arange(m * m), m)
+    dx = np.abs(ix[:, None] - ix[None, :])
+    dy = np.abs(iy[:, None] - iy[None, :])
+    C = s * np.sqrt(np.minimum(dx, m - dx) ** 2 + np.minimum(dy, m - dy) ** 2)
+    ref = float(ot.emd2(p.ravel() / p.sum(), q.ravel() / q.sum(), C, numItermax=100_000_000))
+
+    qpd_main, kernel = _kernel(shape, spacings, periodic)
+    exact = grid_w1(p, q, shape, spacings, periodic)
+    dense = qpd_main.compute_physical_distance_w1_dense(p, q, kernel)
+    sinkhorn = qpd_main.compute_physical_distance_w1(p, q, kernel)
+    junk = plan_bounds(p, q, shape, spacings, periodic, rng.normal(0, 2, m * m),
+                       lambda src, snk, c: rng.random(c.shape))
+    for lo, hi in ((exact["lower"], exact["upper"]),
+                   (dense["physical_dist_lower"], dense["physical_dist_upper"]),
+                   (sinkhorn["physical_dist_lower"], sinkhorn["physical_dist_upper"]),
+                   (junk["lower"], junk["upper"])):
+        assert lo <= ref * (1 + 1e-13) and ref * (1 - 1e-13) <= hi
+    assert math.isclose(exact["value"], ref, rel_tol=1e-12)
