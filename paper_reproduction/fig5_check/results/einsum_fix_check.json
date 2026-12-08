@@ -1,0 +1,56 @@
+[
+ {
+  "m": 10,
+  "K": 0.3,
+  "groups": 30,
+  "committed_on_lapack_vectors": 0.1623720035827406,
+  "committed_on_lapack_vectors_total_mass": [
+   0.3125981887263984,
+   1.7267268540421283
+  ],
+  "committed_on_orthonormal_basis": 0.15805045579459745,
+  "fixed_on_orthonormal_basis": 1.3880631566403533e-16,
+  "fixed_total_mass_deviation": 2.7527979895580756e-12,
+  "threads": {
+   "OMP_NUM_THREADS": "1",
+   "OPENBLAS_NUM_THREADS": "1",
+   "MKL_NUM_THREADS": "1"
+  }
+ },
+ {
+  "m": 12,
+  "K": 0.3,
+  "groups": 46,
+  "committed_on_lapack_vectors": 0.09529814620148196,
+  "committed_on_lapack_vectors_total_mass": [
+   0.49337433258255303,
+   1.5389239619014097
+  ],
+  "committed_on_orthonormal_basis": 0.13031739843315537,
+  "fixed_on_orthonormal_basis": 1.6654659256266429e-16,
+  "fixed_total_mass_deviation": 1.796984783197786e-11,
+  "threads": {
+   "OMP_NUM_THREADS": "1",
+   "OPENBLAS_NUM_THREADS": "1",
+   "MKL_NUM_THREADS": "1"
+  }
+ },
+ {
+  "m": 14,
+  "K": 0.5,
+  "groups": 52,
+  "committed_on_lapack_vectors": 0.05090930506434941,
+  "committed_on_lapack_vectors_total_mass": [
+   0.6613083499361813,
+   1.329273280748184
+  ],
+  "committed_on_orthonormal_basis": 0.053865907165651386,
+  "fixed_on_orthonormal_basis": 9.714789349362116e-17,
+  "fixed_total_mass_deviation": 7.208345031983754e-12,
+  "threads": {
+   "OMP_NUM_THREADS": "1",
+   "OPENBLAS_NUM_THREADS": "1",
+   "MKL_NUM_THREADS": "1"
+  }
+ }
+]

@@ -1,0 +1,41 @@
+{
+ "m": 30,
+ "K": 0.9,
+ "threads": "2",
+ "committed_truncation": {
+  "L": 0,
+  "unitarity": 0.49849786655460915,
+  "eigenvalues_off_unit_circle_1e-6": 411,
+  "smallest_abs_eigenvalue": 4.855167797959746e-06,
+  "total_mass_range": [
+   7.284358496019701e-10,
+   17.16551758985809
+  ]
+ },
+ "corrected_truncation": {
+  "L": 1,
+  "unitarity": 3.730267066090514e-15,
+  "distance_to_DFT_operator": 3.726502591909329e-14,
+  "eig_orthonormality": 0.8921786369964906,
+  "pairs_at_1e-6": 186,
+  "parity_leak": 2.7236709835511067e-14,
+  "pairs_within_even_sector": 0,
+  "pairs_within_odd_sector": 0,
+  "even_odd_pairs": 186,
+  "even_odd_splittings": {
+   "min": 1.3911044346746064e-16,
+   "median": 9.07370300822081e-15,
+   "max": 8.342674741532372e-07,
+   "below_1e-15": 4,
+   "below_1e-13": 114,
+   "below_1e-10": 149
+  },
+  "formula_total_mass_range": [
+   0.22569825128898097,
+   1.7759826483995587
+  ],
+  "formula_negative_entries": 677,
+  "formula_max_imaginary_part": 0.005398309168784955,
+  "packets_above_the_1e-6_imaginary_warning": 485
+ }
+}

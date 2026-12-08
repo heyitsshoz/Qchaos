@@ -108,7 +108,8 @@ def main() -> int:
            "`results/README.md`). Do not edit by hand. Times are wall-clock hours of the whole ladder step on the "
            "node given in that round's report; memory is the peak proportional set size of the step's process tree. "
            "Dimension = Hilbert-space dimension; factor = dimension / the paper's dimension for that figure "
-           "(Fig. 5's size is not stated in the paper: 900, its Fig. 4 size, is used).", ""]
+           "(Fig. 5's size is not stated in the paper: 900, i.e. m = 30, is used, the size at which its panel (d) "
+           "is reproduced; docs/PAPER_COMPARISON.md, Section 3).", ""]
 
     # ---- every ladder step
     rows = []
@@ -306,7 +307,9 @@ def main() -> int:
             + ". Upsilon range " + "; ".join(f"{k}: {v['chaos_measure_range'][0]:.4f} - {v['chaos_measure_range'][1]:.4f}"
                                               for k, v in s["fig7"].items()) + " (published colour bar 0 - 0.3).", "",
             "Fig. 8 <r>: " + "; ".join(f"{k}: {v:.4f}" for k, v in s["fig8_mean_r"].items()) + ".", "",
-            "Fig. 5 value ranges (published: K = 0.9 [1.07, 82.3], K = 1.5 [0.03, 1.41]): " + "; ".join(
+            "kr-poincare value ranges (published Fig. 5: K = 0.9 [1.07, 82.3], K = 1.5 [0.03, 1.41]; the "
+            "authors_conventions runs compute the eigenbasis indicator of the authors' kickedRotorStat.py, not the "
+            "script behind Fig. 5, which paper_reproduction/fig5_check reproduces): " + "; ".join(
                 f"{k}: {v['range'][0]:.4f} - {v['range'][1]:.4f}" for k, v in s["fig5"].items()) + ".", ""]
 
     text = "\n".join(out)

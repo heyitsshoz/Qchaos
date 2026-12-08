@@ -1,0 +1,41 @@
+{
+ "groups": 186,
+ "orthonormality_after_qr": 4.486432787822246e-09,
+ "seed": 1,
+ "all_packets": false,
+ "threads": {
+  "OMP_NUM_THREADS": "2",
+  "OPENBLAS_NUM_THREADS": "2",
+  "MKL_NUM_THREADS": "2"
+ },
+ "rotations": [
+  {
+   "largest_raw_entry_change": 0.03018431231369809,
+   "formula_total_mass": [
+    0.67505110603396,
+    1.3242610858100268
+   ],
+   "largest_l1_change_after_clip_and_renormalise": 0.729727286214626,
+   "largest_upsilon_change": 0.5125285042617419,
+   "upsilon_packets": 8,
+   "solver": "qpd.transport.grid_w1 (certified interval)",
+   "projector_average_largest_entry_change": 1.0408340855860843e-16
+  },
+  {
+   "largest_raw_entry_change": 0.024747091951629024,
+   "formula_total_mass": [
+    0.6575015073613472,
+    1.3424984930200403
+   ],
+   "largest_l1_change_after_clip_and_renormalise": 0.4304387612019328,
+   "largest_upsilon_change": 0.33000244329854456,
+   "upsilon_packets": 8,
+   "solver": "qpd.transport.grid_w1 (certified interval)",
+   "projector_average_largest_entry_change": 8.326672684688674e-17
+  }
+ ],
+ "formula_total_mass_unrotated": [
+  0.653171258443924,
+  1.345943313829225
+ ]
+}

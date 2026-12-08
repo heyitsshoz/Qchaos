@@ -1,0 +1,44 @@
+{
+ "m": 30,
+ "K": 0.9,
+ "numpy": "2.5.5",
+ "scipy": "1.18.1",
+ "python": "3.12.3",
+ "threads": {
+  "OMP_NUM_THREADS": "2",
+  "OPENBLAS_NUM_THREADS": "2",
+  "MKL_NUM_THREADS": "2"
+ },
+ "parity": {
+  "parity_leak": 2.7236709835511067e-14,
+  "schur_offdiagonal": 1.1596822047982539e-14,
+  "smallest_spacing_within_a_sector": 4.8124758790457633e-05,
+  "orthonormality": 2.0650148293676848e-14
+ },
+ "thresholds": {
+  "1e-09": {
+   "merged_groups": 155,
+   "largest_group": 2,
+   "all_groups_even_odd_pairs": true,
+   "total_mass_deviation": 5.995204332975845e-15,
+   "min": 0.433116372320661,
+   "median": 1.0581034084048175,
+   "max": 1.4733931265326425,
+   "solver": "qpd.transport.grid_w1 (certified interval)",
+   "largest_relative_interval_width": 1.381903065380166e-13,
+   "seconds": 144.5
+  },
+  "1e-05": {
+   "merged_groups": 195,
+   "largest_group": 2,
+   "all_groups_even_odd_pairs": true,
+   "total_mass_deviation": 5.88418203051333e-15,
+   "min": 0.5608839741349902,
+   "median": 1.162671313996814,
+   "max": 1.4733931265326423,
+   "solver": "qpd.transport.grid_w1 (certified interval)",
+   "largest_relative_interval_width": 1.5340834208346013e-13,
+   "seconds": 103.8
+  }
+ }
+}

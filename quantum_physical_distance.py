@@ -813,7 +813,8 @@ def _kr_make_packet(m: int, xc: Any, pc: Any, xp: Any, paper_conventions: bool =
 
     Default: Eq. (18), |psi|^2 width sqrt(hbar_eff / 2) in both q and p (minimum uncertainty).
     paper_conventions: the authors' gaus() in kickedRotor/*.py, |psi|^2 width 2*pi/m (one Planck cell)
-    in q, which is what produced the published Fig. 4.
+    in q, which is what produced the published Fig. 4. Like theirs, it is not periodised in q: packets
+    centred within about two cells of q = 0 are cut at the edge of [0, 2*pi).
     """
     N = m * m
     hbar_eff = (2.0 * math.pi) / N
@@ -1183,15 +1184,15 @@ def _kr_authors_indicator(occ: np.ndarray) -> Tuple[float, bool]:
 
 
 def _run_kr_poincare_authors(args: argparse.Namespace, m: int, K: float, workers: int) -> None:
-    """The chaos indicator the authors' kickedRotorStat.py computes (their code behind Fig. 5).
+    """The eigenbasis chaos indicator of the authors' kickedRotorStat.py. Fig. 5 itself was made with their
+    kickedRotorStatXP.py, which paper_reproduction/fig5_check/ reproduces.
 
     The initial packet's occupation p_n of the Floquet eigenstates is compared with the uniform occupation
     by W_1 with ground cost d_ij = sum_cells (P_i - P_j)^2 between the eigenstates' cell distributions.
     Packets are their gaus() on a 3m x 3m grid; their Floquet matrix applies free evolution before the kick.
-    Differences from their script: the kick is the exact torus operator for every K (their sum over momentum
-    images keeps |l| <= int(3K/pi), so none for K < pi/3), and the eigenvectors come from a Schur
-    decomposition. Also records their effDim = 1 / sum p_n^2, since the published Fig. 5(b) value range does not
-    fit the indicator.
+    Differences from their script: the kick is the exact torus operator for every K (the script as used for the
+    paper keeps the momentum images |l| <= int(3K/pi), so only l = 0 for K < pi/3), and the eigenvectors come
+    from a Schur decomposition. Also records their effDim = 1 / sum p_n^2.
     """
     N = m * m
     t0 = time.perf_counter()
@@ -1240,7 +1241,8 @@ def run_kr_poincare(args: argparse.Namespace, backend: ArrayBackend) -> None:
     computed exactly from the Floquet eigenvectors whenever the eigendecomposition fits in memory; with
     --finite-time-average (an approximation, opt-in) from an average over --steps kicks instead. The method used
     is recorded in the metadata.
-    paper_conventions: the authors' code definition instead (see _run_kr_poincare_authors).
+    paper_conventions: the eigenbasis indicator of the authors' kickedRotorStat.py instead (see
+    _run_kr_poincare_authors).
     """
     xp = backend.xp
     m = args.m if args.m is not None else 30
@@ -2777,7 +2779,8 @@ def main() -> None:
     parser.add_argument("--paper-conventions", action="store_true",
                         help="Reproduce the published figures with the authors' code conventions instead of the paper's "
                              "text: Fig. 4 packet width 2pi/m, free-then-kick quantum step, centroid 'expectation'; "
-                             "Fig. 5 eigenbasis indicator; Fig. 6 absolute-phase classical distance and n2 = 0.24747; "
+                             "kr-poincare: the eigenbasis indicator of their kickedRotorStat.py (Fig. 5 itself: "
+                             "paper_reproduction/fig5_check); Fig. 6 absolute-phase classical distance and n2 = 0.24747; "
                              "Fig. 7 authors' grids and shell bounds; Fig. 9 Hamming metric.")
     parser.add_argument("--steps", type=int, default=None, help="Number of time steps or kicks.")
     parser.add_argument("--support-tol", type=float, default=1e-14,

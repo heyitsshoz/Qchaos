@@ -13,7 +13,7 @@ fixed version of the code, identified by its hashes (results/README.md).
 |---|---|---|---|---|
 | Kicked rotor, distance in time (Fig. 4) | 900 | 589,824 (m = 768, kicks 0-10; round 6) | 655x | every W1 within an interval of relative width <= 7.4e-9; time evolution moves W1 by about 2.3e-14 or less |
 | Kicked rotor, ensemble growth rate (Eq. 11) | no ensemble computed (single pairs at 900) | 262,144 (m = 512, 8 pairs x 11 kicks; round 6) | 291x | W1 intervals as above; bootstrap errors |
-| Kicked rotor, infinite-time chaos map (Fig. 5) | not stated (900 at Fig. 4's size) | 147,456 (m = 384, 1,024 scan points; round 6) | 164x | W1 intervals <= 7.1e-11; eigenvector bound <= 0.31 % of a value (median 0.24 %) |
+| Kicked rotor, infinite-time chaos map (Fig. 5) | not stated (900 at m = 30, where Fig. 5(d) is reproduced) | 147,456 (m = 384, 1,024 scan points; round 6) | 164x | W1 intervals <= 7.1e-11; eigenvector bound <= 0.31 % of a value (median 0.24 %) |
 | Bose-Hubbard, distance in time (Fig. 6) | 3,321 | 1,875,016 (L = 44, 21 times; round 6) | 565x | W1 intervals <= 7.6e-9; time evolution (round trip and Chebyshev truncation) <= 1.1e-12 |
 | Bose-Hubbard, infinite-time chaos map (Fig. 7) | 5,050 | 228,826 (L = 26, 264 points; round 6) | 45x | W1 intervals <= 2.1e-12; eigenvector bound <= 0.0099 % of a value (median 0.0026 %) |
 | XXZ chain, chaos measure and level statistics (Figs. 8-9) | 3,003 | 77,520 (N = 20, k = 7; round 5) | 26x | W1 intervals <= 1.6e-12; eigenvector bound <= 0.039 % of the smallest value |
@@ -105,8 +105,8 @@ comparable: the Eq. (23) metric's largest distance k (N - k) grows with N, and n
 * **Repeated runs.** Rounds 3 and 4 give bit-identical values at bh-poincare L = 20 and kr-poincare m = 192;
   rounds 5 and 6 agree to 6.8e-13 at bh-poincare L = 26.
 * **The released code against the round-3 cluster run** (21 Nov 2026, on a workstation with different NumPy and
-  SciPy versions): every paper-figure run except the two authors'-indicator Fig. 5 runs, 18 output files, agree to
-  3.5e-12 relative or better (`results/regression_2026-11-21.txt`).
+  SciPy versions): every paper-figure run except the two `kr-poincare` runs with `--paper-conventions`, 18 output
+  files, agree to 3.5e-12 relative or better (`results/regression_2026-11-21.txt`).
 * **Tests.** 382 automated tests (plus 3 that run only on request: the GPU tests, and two dense checks at
   n > 32,766 that need a cluster node) check every engine against independent references
   (dense LP solvers, full-matrix formulas, complex Schur, expm), the certificates against deliberate
@@ -137,7 +137,9 @@ produced a wrong number: each stopped its ladder.
   in forming the cell distributions (expected about 1e-14 relative), and the mean-field trajectories (estimated
   from two tolerances). docs/METHODS.md, Section 10, lists what is and is not covered.
 * **The Lyapunov exponent itself is not resolved** (Section 2.2).
-* **Fig. 5 of the paper is not reproduced** (docs/PAPER_COMPARISON.md).
+* **Fig. 5(b) of the paper has no unique corrected value.** Its published range is an artefact of the published
+  scripts, and the corrected value depends on which near-degenerate levels the long-time average merges; Fig. 5(d)
+  is reproduced (`paper_reproduction/fig5_check/`; docs/PAPER_COMPARISON.md, Section 3).
 * **Archived files** record absolute paths of the cluster (in the provenance of every JSON output) and node clocks
   that were wrong on some nodes (dates in 2021 and 2023 in some file names and timestamps); elapsed times are
   measured correctly.

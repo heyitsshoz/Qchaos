@@ -48,8 +48,8 @@ python hpc/check_ceiling.py /tmp/r6/QuantumChaos_bhdense /tmp/r6/QuantumChaos_bh
 
 ## Records made on a workstation (21 Nov 2026)
 
-* `regression_2026-11-21.txt`: the released code run on every paper figure except the two authors'-indicator Fig. 5
-  runs, compared with the round-3 cluster run: 18 files, largest relative difference 3.5e-12.
+* `regression_2026-11-21.txt`: the released code run on every paper figure except the two `kr-poincare` runs with
+  `--paper-conventions`, compared with the round-3 cluster run: 18 files, largest relative difference 3.5e-12.
 * `kr_bound_gain_2026-11-21.txt`: output of `kr_bound_gain.py` for m = 16-48.
 * `degeneracy_check_2026-11-21.txt`: output of `degeneracy_check.py` with tolerance 1e-9.
 * `kick0_check_2026-11-21.txt`: output of `kick0_check.py` for m = 32, 64, 128.

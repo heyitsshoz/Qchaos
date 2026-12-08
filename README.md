@@ -20,13 +20,14 @@ number, and extends the computations to systems up to 655 times larger in Hilber
   computed exactly from symmetry-resolved eigenpairs, with a rigorous bound on the effect of eigenvector errors.
 * **The published figures are reproduced** with the conventions of the authors' code: Fig. 4 to RMS 0.0003-0.0006,
   Fig. 6 to 0.035-0.047 x 1e-3, Fig. 9 to 0.0001-0.0010, all within the precision of the published plots; Figs. 7
-  and 8 in their ranges and statistics. Fig. 5 is not reproduced (an open point, explained below).
+  and 8 in their ranges and statistics; Fig. 5(d) to its published range. The published range of Fig. 5(b) is an
+  artefact of the published scripts, and its corrected value depends on the averaging convention (explained below).
 * **Larger systems**, each run on one cluster node:
 
 | Quantity (figure of the paper) | Paper | This work | Factor |
 |---|---|---|---|
 | Kicked rotor, distance in time (Fig. 4) | 900 | 589,824 | 655x |
-| Kicked rotor, infinite-time chaos map (Fig. 5) | not stated (900 at Fig. 4's size) | 147,456 | 164x |
+| Kicked rotor, infinite-time chaos map (Fig. 5) | not stated (900 at m = 30, where Fig. 5(d) is reproduced) | 147,456 | 164x |
 | Bose-Hubbard, distance in time (Fig. 6) | 3,321 | 1,875,016 | 565x |
 | Bose-Hubbard, infinite-time chaos map (Fig. 7) | 5,050 | 228,826 | 45x |
 | XXZ chain (Figs. 8-9) | 3,003 | 77,520 | 26x |
@@ -60,16 +61,22 @@ Details, error bars, cross-checks and what did not finish: [docs/RESULTS.md](doc
   solved exactly by column generation, with memory linear in the number of cells, and every value carries a proven
   interval that includes rounding.
 * **The paper's text and the authors' code differ** in several choices: packet width, step order and the
-  "expectation" distance in Fig. 4, the indicator in Fig. 5, the phase convention in Fig. 6, grids and energy
-  shell in Fig. 7, and the metric in Fig. 9 (Hamming in the code, the L1 metric of Eq. 23 in the text). The
-  default follows the text; `--paper-conventions` follows the authors' code, which is what reproduces the
-  published curves.
+  "expectation" distance in Fig. 4, the basis in Fig. 5 (momentum states in the code, Planck cells in the text),
+  the phase convention in Fig. 6, grids and energy shell in Fig. 7, and the metric in Fig. 9 (Hamming in the code,
+  the L1 metric of Eq. 23 in the text). The default follows the text; `--paper-conventions` follows the authors'
+  code, which is what reproduces the published curves. For `kr-poincare` it computes the indicator of another of
+  their scripts, `kickedRotorStat.py`; the script behind Fig. 5 is reproduced separately, in
+  `paper_reproduction/fig5_check/`.
 * **Degenerate levels.** Levels of different symmetry sectors are never merged. Merging levels closer than a fixed
-  tolerance (the authors' code uses 1e-6 for Fig. 7) replaces the infinite-time average by an average over times
-  shorter than 1/tolerance, because of tunnelling splittings far below any tolerance: with a tolerance of 1e-9,
-  kicked-rotor values at K = 0.9, m = 30 change by up to 94 % (`results/degeneracy_check_2026-11-21.txt`).
-* **Fig. 5 is an open point.** Its published value ranges match neither Eq. (13) nor the authors' indicator, and
-  its system size is not stated.
+  tolerance (the authors' code uses 1e-6 for Figs. 5 and 7) replaces the infinite-time average by an average over
+  times shorter than 1/tolerance, because of tunnelling splittings far below any tolerance: with a tolerance of
+  1e-9, kicked-rotor values at K = 0.9, m = 30 change by up to 94 % (`results/degeneracy_check_2026-11-21.txt`).
+* **Fig. 5.** The figure was made with the authors' `kickedRotorStatXP.py`, which `paper_reproduction/fig5_check/`
+  re-implements at m = 30 with certified W1. Panel (d) gives [0.0334, 1.4102] against the published [0.03, 1.41].
+  The published range of panel (b), [1.07, 82.3], is an artefact of the published scripts (for K < pi/3 the kick
+  operator was incomplete and not unitary; the authors have since corrected it). With the corrected operator the
+  value depends on which near-degenerate levels are merged: [0.37, 1.47], median 0.71, for the strict
+  infinite-time average, and [0.52, 1.47], median 1.15, when the levels closer than 1e-6 are merged.
 
 Full comparison and the agreement scores: [docs/PAPER_COMPARISON.md](docs/PAPER_COMPARISON.md).
 
@@ -107,8 +114,15 @@ cat runs/paper/logs/summary.txt                  # agreement with the published 
 python results/compare_paper_runs.py runs/paper/paper_results
 ```
 
-On 4 cores of a workstation every paper run except the two authors'-indicator Fig. 5 runs took about 7 minutes in
-total; those two took about 2 minutes each on a 16-core node.
+On 4 cores of a workstation every paper run except the two `kr-poincare` runs with `--paper-conventions` took about
+7 minutes in total; those two took about 2 minutes each on a 16-core node.
+
+Fig. 5 with the conventions of the script behind it (m = 30; about 12 minutes on a workstation; the scripts and what
+each shows: [paper_reproduction/fig5_check/README.md](paper_reproduction/fig5_check/README.md)):
+
+```bash
+PYTHONPATH=. python paper_reproduction/fig5_check/run_variants.py
+```
 
 Single runs:
 
@@ -145,7 +159,7 @@ examples: [hpc/README.md](hpc/README.md).
 | `qpd/` | engines: `netsimplex` (min-cost flow), `transport` (certified W1), `spectral` (eigensolvers, symmetry sectors, certificates), `longtime` (infinite-time averages and their bounds), `slicing` (spectrum slicing), `propagation` (Chebyshev), `resources` (memory and core checks) |
 | `run_hpc.py` | runs the stages (tests, paper figures, main runs, size ladders, plots, summary) with logs and a manifest |
 | `plot_figures.py` | every figure, drawn from result files only |
-| `paper_reproduction/` | the list of paper runs and the values extracted from the published figures |
+| `paper_reproduction/` | the list of paper runs, the values extracted from the published figures, and `fig5_check/` (the script behind Fig. 5, re-implemented) |
 | `hpc/` | PBS and SLURM jobs, merging of several jobs, the output checker, code hashes |
 | `tests/` | the verification suite |
 | `results/` | the cluster archives, the scripts that turn them into tables, and the generated tables |
@@ -154,7 +168,7 @@ examples: [hpc/README.md](hpc/README.md).
 
 ## Verifying
 
-This version's code fingerprint (first 16 hex digits of the SHA-256 of `hpc/SHA256SUMS.txt`): `3e88996dbae80f14`.
+This version's code fingerprint (first 16 hex digits of the SHA-256 of `hpc/SHA256SUMS.txt`): `6efde2dbaf1e1f08`.
 
 ```bash
 sha256sum -c hpc/SHA256SUMS.txt                       # this version of the code
@@ -171,7 +185,9 @@ python -m pytest -q tests/
   Bose-Hubbard map uses spectrum slicing; the kicked-rotor map and the spin chain have no such path yet.
 * The bounds hold rigorously but are worst-case. Rounding in the time evolution and in forming the distributions
   is measured, not bounded (docs/METHODS.md, Section 10).
-* The Lyapunov exponent itself, and Fig. 5 of the paper, are not reproduced.
+* The Lyapunov exponent itself is not reproduced.
+* Fig. 5(b) has no unique corrected value: it depends on the averaging convention (docs/PAPER_COMPARISON.md,
+  Section 3).
 * The archived kicked-rotor map at m = 384 records only the Cauchy-Schwarz form of the eigenvector bound (at most
   0.31 % of a value); the code also computes the tighter population-weighted form, which was not run at that size.
 

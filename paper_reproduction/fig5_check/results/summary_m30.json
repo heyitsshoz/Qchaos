@@ -1,0 +1,125 @@
+{
+ "m": 30,
+ "N": 900,
+ "packets": 900,
+ "numpy": "2.5.5",
+ "scipy": "1.18.1",
+ "python": "3.12.3",
+ "threads": {
+  "OMP_NUM_THREADS": "2",
+  "OPENBLAS_NUM_THREADS": "2",
+  "MKL_NUM_THREADS": "2"
+ },
+ "K": {
+  "0.9": {
+   "truncation_corrected": 1,
+   "unitarity": 3.730267066090514e-15,
+   "distance_to_DFT_operator": 3.726502591909329e-14,
+   "groups_at_1e-6": 186,
+   "largest_group": 2,
+   "eig_orthonormality": 0.8921786369964906,
+   "A_total_mass": [
+    0.22569825128898097,
+    1.7759826483995587
+   ],
+   "A_negative_entries": 677,
+   "A_max_imaginary_part": 0.005398309168784955,
+   "parity": {
+    "parity_leak": 2.7236709835511067e-14,
+    "schur_offdiagonal": 1.1596822047982539e-14,
+    "smallest_spacing_within_a_sector": 4.8124758790457633e-05,
+    "orthonormality": 2.0650148293676848e-14
+   },
+   "B_total_mass_deviation": 3.70456998410873e-11,
+   "C_total_mass_deviation": 3.7045921885692223e-11,
+   "D_total_mass_deviation": 5.995204332975845e-15,
+   "D_cells_total_mass_deviation": 5.995204332975845e-15,
+   "variants": {
+    "A": {
+     "min": 0.37448309839740457,
+     "median": 0.757083907629078,
+     "max": 1.4733931260690858
+    },
+    "B": {
+     "min": 0.5248911078757477,
+     "median": 1.154375628682493,
+     "max": 1.4733931265326463
+    },
+    "C": {
+     "min": 0.837029142540633,
+     "median": 1.323886520682168,
+     "max": 2.125998572887926
+    },
+    "D": {
+     "min": 0.3705991727612116,
+     "median": 0.7071305910901525,
+     "max": 1.4733931265326425
+    },
+    "D_cells": {
+     "min": 0.6469663437633637,
+     "median": 0.9200233921773485,
+     "max": 2.1259985728879403
+    }
+   },
+   "solver": "qpd.transport.grid_w1 (certified interval)",
+   "largest_relative_interval_width": 3.3505153845512527e-13,
+   "rank_correlation_A_vs_D_cells": 0.8316324505750419,
+   "seconds": 331.4
+  },
+  "1.5": {
+   "truncation_corrected": 1,
+   "unitarity": 1.620925616188912e-14,
+   "distance_to_DFT_operator": 3.5033009759774503e-14,
+   "groups_at_1e-6": 0,
+   "largest_group": 1,
+   "eig_orthonormality": 1.6240067877338303e-10,
+   "A_total_mass": [
+    0.999999999993563,
+    1.000000000006388
+   ],
+   "A_negative_entries": 0,
+   "A_max_imaginary_part": 1.9317835397757238e-19,
+   "parity": {
+    "parity_leak": 2.1068549060121634e-14,
+    "schur_offdiagonal": 2.2119198738184724e-14,
+    "smallest_spacing_within_a_sector": 3.963005587426238e-05,
+    "orthonormality": 2.2204460496488652e-14
+   },
+   "B_total_mass_deviation": 6.436962074474195e-12,
+   "C_total_mass_deviation": 6.4361849183569575e-12,
+   "D_total_mass_deviation": 4.884981308350689e-15,
+   "D_cells_total_mass_deviation": 4.884981308350689e-15,
+   "variants": {
+    "A": {
+     "min": 0.0333789041575824,
+     "median": 0.387528301684406,
+     "max": 1.4102109970385521
+    },
+    "B": {
+     "min": 0.033378904157582406,
+     "median": 0.387528301684406,
+     "max": 1.4102109970385521
+    },
+    "C": {
+     "min": 0.37624200678298,
+     "median": 0.5627135840584141,
+     "max": 2.0947503933721237
+    },
+    "D": {
+     "min": 0.03337890415758217,
+     "median": 0.3875283016843625,
+     "max": 1.41021099703855
+    },
+    "D_cells": {
+     "min": 0.3762420067829626,
+     "median": 0.5627135840582019,
+     "max": 2.094750393372111
+    }
+   },
+   "solver": "qpd.transport.grid_w1 (certified interval)",
+   "largest_relative_interval_width": 3.201392281055393e-13,
+   "rank_correlation_A_vs_D_cells": 0.9573185152080436,
+   "seconds": 396.3
+  }
+ }
+}

@@ -107,7 +107,8 @@ configurations. Metric, Eq. (23) of [1]: the L1 distance between the sorted posi
 The authors' code is public [30]. Comparing it with the text and the published figures shows that several
 figures were made with choices that differ from the text. The default follows the text; `--paper-conventions`
 follows the authors' code, which is what reproduces the published curves (docs/PAPER_COMPARISON.md has the full
-list and the agreement scores).
+list and the agreement scores). The script behind Fig. 5 is re-implemented separately, in
+`paper_reproduction/fig5_check/`.
 
 ## 3. Exact W1 with a certificate
 
@@ -363,7 +364,7 @@ which needs no unfolding [26]: 2 ln 2 - 1 = 0.386 for Poisson statistics, about 
 | Quantity | Status |
 |---|---|
 | Every W1 value (exact, exact-dense and Sinkhorn grid solvers, graph solver) | certified interval, rigorous for the float64 input distributions, rounding included (`--no-certify` removes it from Sinkhorn values) |
-| Authors' indicator (Fig. 5 with `--paper-conventions`; their cost matrix, not a metric) | optimum of the LP by POT's network simplex, with its optimality flag; no interval |
+| Authors' eigenbasis indicator (`kr-poincare --paper-conventions`, from their `kickedRotorStat.py`; their cost matrix, not a metric) | optimum of the LP by POT's network simplex, with its optimality flag; no interval |
 | Infinite-time distributions | rigorous bound on the effect of eigenvector errors (Section 6), from measured residuals and orthonormality defects |
 | Chebyshev truncation (Bose-Hubbard, XXZ) | rigorous |
 | Kicked-rotor Floquet dynamics | exact map; rounding measured (round trip), not bounded |

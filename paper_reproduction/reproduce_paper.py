@@ -5,8 +5,10 @@ Phys. Rev. E 103, 042209 (2021) twice:
 
   * following the paper's text (default code path), and
   * with --paper-conventions, i.e. the conventions of the authors' own code, which is what produced the
-    published figures (packet width, step order and centroid in Fig. 4, eigenbasis indicator in Fig. 5,
-    absolute phases in Fig. 6, grids/shell bounds in Fig. 7, Hamming metric in Fig. 9).
+    published figures (packet width, step order and centroid in Fig. 4, absolute phases in Fig. 6,
+    grids/shell bounds in Fig. 7, Hamming metric in Fig. 9). For the Fig. 5 runs it computes the eigenbasis
+    indicator of the authors' kickedRotorStat.py; Fig. 5 itself was made with their kickedRotorStatXP.py, which
+    paper_reproduction/fig5_check/ reproduces.
 
 All distances use the exact W1 solver. Results go to results/ and figures to plots/ (or the directories given).
 Use --quick for a tiny smoke test of the environment (seconds; not a result). run_hpc.py at the repository
