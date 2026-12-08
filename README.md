@@ -150,6 +150,7 @@ examples: [hpc/README.md](hpc/README.md).
 | `tests/` | the verification suite |
 | `results/` | the cluster archives, the scripts that turn them into tables, and the generated tables |
 | `docs/` | methods, results, comparison with the paper |
+| `LICENSE` | the MIT licence |
 
 ## Verifying
 
@@ -194,3 +195,8 @@ University.
   doi     = {10.1103/PhysRevE.103.042209}
 }
 ```
+
+## Licence
+
+MIT (see `LICENSE`). The code may be reused and modified, including in other projects, provided the copyright
+notice and the licence text are kept with it.
